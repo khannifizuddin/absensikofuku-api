@@ -107,6 +107,104 @@ class AdminController extends Controller
         ]);
     }
 
+    /**
+     * POST /api/admin/absensi
+     */
+    public function simpanAbsenManual(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'pengguna_id' => ['required', 'exists:pengguna,user_id'],
+            'shift_id' => ['nullable', 'exists:shift,shift_id'],
+            'tanggal' => ['required', 'date', 'date_format:Y-m-d'],
+            'jenis' => ['nullable', 'in:masuk,pulang'],
+            'jam' => ['nullable', 'string', 'max:20'],
+            'jam_masuk' => ['nullable', 'string', 'max:20'],
+            'jam_keluar' => ['nullable', 'string', 'max:20'],
+            'status_kehadiran' => ['nullable', 'string', 'max:50'],
+            'keterangan' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $absensi = DB::transaction(function () use ($data) {
+            $jadwal = null;
+            if (!empty($data['shift_id'])) {
+                $jadwal = JadwalShift::updateOrCreate(
+                    [
+                        'pengguna_id' => $data['pengguna_id'],
+                        'tanggal' => $data['tanggal'],
+                    ],
+                    [
+                        'shift_id' => $data['shift_id'],
+                    ]
+                );
+            } else {
+                $jadwal = JadwalShift::where('pengguna_id', $data['pengguna_id'])
+                    ->whereDate('tanggal', $data['tanggal'])
+                    ->first();
+            }
+
+            $jenis = strtolower($data['jenis'] ?? 'masuk');
+            $rawJam = $data['jam']
+                ?? ($jenis === 'pulang'
+                    ? ($data['jam_keluar'] ?? null)
+                    : ($data['jam_masuk'] ?? null));
+
+            $jamFormatted = null;
+            if (!empty($rawJam)) {
+                $trimmed = trim((string) $rawJam);
+                if (preg_match('/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/', $trimmed, $m)) {
+                    $hh = str_pad($m[1], 2, '0', STR_PAD_LEFT);
+                    $mm = str_pad($m[2], 2, '0', STR_PAD_LEFT);
+                    $ss = isset($m[3]) ? str_pad($m[3], 2, '0', STR_PAD_LEFT) : '00';
+                    $jamFormatted = "{$hh}:{$mm}:{$ss}";
+                }
+            }
+
+            $absensi = Absensi::firstOrNew([
+                'pengguna_id' => $data['pengguna_id'],
+                'tanggal' => $data['tanggal'],
+            ]);
+
+            if ($jadwal) {
+                $jadwalPk = $jadwal->getKey();
+                if ($jadwalPk !== null) {
+                    $absensi->jadwal_id = $jadwalPk;
+                }
+            }
+
+            if ($jenis === 'pulang') {
+                if ($jamFormatted !== null) {
+                    $absensi->jam_keluar = $jamFormatted;
+                }
+            } else {
+                if ($jamFormatted !== null) {
+                    $absensi->jam_masuk = $jamFormatted;
+                }
+                if (!empty($data['status_kehadiran'])) {
+                    $absensi->status_kehadiran = $data['status_kehadiran'];
+                }
+            }
+
+            if (array_key_exists('keterangan', $data) && $data['keterangan'] !== null) {
+                $absensi->keterangan = $data['keterangan'];
+            }
+
+            $absensi->save();
+
+            return $absensi;
+        });
+
+        $absensi->load([
+            'pengguna:user_id,nama_pengguna,lokasi_id',
+            'pengguna.profil:user_id,nama_lengkap,departemen',
+            'jadwal.shift',
+        ]);
+
+        return response()->json([
+            'message' => 'Absensi manual berhasil disimpan.',
+            'data' => $absensi,
+        ], 201);
+    }
+
     // =========================================================================
     // 3. MANAJEMEN LOKASI PERUSAHAAN
     // =========================================================================
@@ -304,6 +402,7 @@ class AdminController extends Controller
             'nama_pengguna' => ['required', 'string', 'max:100', 'unique:pengguna,nama_pengguna'],
             'kata_sandi' => ['required', 'string', 'min:6'],
             'peran' => ['required', 'string', 'max:50'],
+            'status' => ['nullable', 'in:aktif,inaktif'],
             'lokasi_id' => ['nullable', 'exists:lokasi_perusahaan,lokasi_id'],
             'nama_lengkap' => ['required', 'string', 'max:150'],
             'tanggal_lahir' => ['nullable', 'date', 'date_format:Y-m-d'],
@@ -317,6 +416,7 @@ class AdminController extends Controller
                 'nama_pengguna' => $data['nama_pengguna'],
                 'kata_sandi' => $data['kata_sandi'],
                 'peran' => $data['peran'],
+                'status' => $data['status'] ?? 'aktif',
                 'lokasi_id' => $data['lokasi_id'] ?? null,
             ]);
 
@@ -352,6 +452,7 @@ class AdminController extends Controller
             ],
             'kata_sandi' => ['sometimes', 'nullable', 'string', 'min:6'],
             'peran' => ['sometimes', 'required', 'string', 'max:50'],
+            'status' => ['sometimes', 'required', 'in:aktif,inaktif'],
             'lokasi_id' => ['sometimes', 'nullable', 'exists:lokasi_perusahaan,lokasi_id'],
             'nama_lengkap' => ['sometimes', 'required', 'string', 'max:150'],
             'tanggal_lahir' => ['sometimes', 'nullable', 'date', 'date_format:Y-m-d'],
@@ -361,7 +462,7 @@ class AdminController extends Controller
         ]);
 
         DB::transaction(function () use ($pengguna, $data) {
-            $userFields = array_intersect_key($data, array_flip(['nama_pengguna', 'peran', 'lokasi_id']));
+            $userFields = array_intersect_key($data, array_flip(['nama_pengguna', 'peran', 'status', 'lokasi_id']));
             if (!empty($data['kata_sandi'])) {
                 $userFields['kata_sandi'] = $data['kata_sandi'];
             }

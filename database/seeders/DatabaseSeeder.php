@@ -23,15 +23,15 @@ class DatabaseSeeder extends Seeder
 
         $pagi = Shift::create([
             'nama_shift' => 'Pagi',
-            'jam_masuk' => '08:00:00',
-            'jam_keluar' => '16:00:00',
+            'jam_masuk' => '07:00:00',
+            'jam_keluar' => '16:06:00',
             'toleransi_menit' => 15,
         ]);
 
         Shift::create([
-            'nama_shift' => 'Siang',
-            'jam_masuk' => '13:00:00',
-            'jam_keluar' => '21:00:00',
+            'nama_shift' => 'Malam',
+            'jam_masuk' => '20:45:00',
+            'jam_keluar' => '06:00:00',
             'toleransi_menit' => 15,
         ]);
 

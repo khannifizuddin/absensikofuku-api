@@ -6,13 +6,23 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\IzinController;
 use Illuminate\Support\Facades\Route;
 
+
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+
+Route::get('/foto-profil/{filename}', function ($filename) {
+    $path = storage_path('app/public/profil/' . basename($filename));
+    if (!file_exists($path)) {
+        abort(404);
+    }
+    return response()->file($path);
+});
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/ubah-password', [\App\Http\Controllers\Api\AuthController::class, 'ubahPassword']);
     Route::get('/lokasi', [AbsensiController::class, 'lokasi']);
+    Route::post('/me/foto', [AuthController::class, 'updateFoto']);
 
     // Endpoint Absensi Karyawan
     Route::prefix('absensi')->group(function () {
@@ -39,8 +49,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/izin', [AdminController::class, 'daftarIzin']);
         Route::patch('/izin/{izin}/status', [AdminController::class, 'prosesIzin']);
 
-        // Rekap Absensi
+        // Rekap & Input Manual Absensi
         Route::get('/absensi', [AdminController::class, 'rekapAbsensi']);
+        Route::post('/absensi', [AdminController::class, 'simpanAbsenManual']);
 
         // Master Lokasi Perusahaan
         Route::get('/lokasi', [AdminController::class, 'daftarLokasi']);

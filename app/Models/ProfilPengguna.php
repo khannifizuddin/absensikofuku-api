@@ -11,9 +11,14 @@ class ProfilPengguna extends Model
     public $incrementing = false;
 
     protected $fillable = [
-        'user_id', 'nama_lengkap', 'tanggal_lahir',
-        'tanggal_efektif_kerja', 'jobdesk', 'departemen',
-    ];
+    'user_id',
+    'nama_lengkap',
+    'tanggal_lahir',
+    'tanggal_efektif_kerja',
+    'jobdesk',
+    'departemen',
+    'foto_profil',
+];
 
     protected function casts(): array
     {
